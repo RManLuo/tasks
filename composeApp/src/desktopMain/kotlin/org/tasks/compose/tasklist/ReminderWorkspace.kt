@@ -56,10 +56,11 @@ internal fun ReminderWorkspace(model: TaskListViewModel, advanced: () -> Unit, e
     val scroll = rememberLazyListState()
     val startDraft = { composer = true; scroll.requestScrollToItem(0) }
     val groups = data?.groups(view).orEmpty()
+    val sync = rememberReminderSyncControl()
     ReminderHomeLayout(if (searching) "搜索结果" else tile?.second?.label ?: current?.title.orEmpty(), data?.count(view), day.format(DateTimeFormatter.ofPattern("M月d日EEEE", Locale.CHINA)), dark, accent, canAdd, startDraft, { narrow, close ->
         ReminderNavigation(smart.map { ReminderSmartTile(it.second, it.first, data?.count(it.third)) }, lists.map { ReminderListItem("list/" + it.uuid, it.title, it.count, if (it.tint == 0) ink.focus else Color(it.tint)) }, selection, query, dark, { query = it }, { selection = it; query = ""; close() }, { settings = true }, narrow = narrow,
             restoreSettingsFocus = restoreSettingsFocus, onSettingsFocusRestored = { restoreSettingsFocus = false })
-    }, clientWidth = rememberReminderClientWidth(window), scroll = scroll, firstGroupHasHeading = !composer && !failed && !groups.firstOrNull()?.title.isNullOrEmpty()) { inset ->
+    }, clientWidth = rememberReminderClientWidth(window), scroll = scroll, firstGroupHasHeading = !composer && !failed && !groups.firstOrNull()?.title.isNullOrEmpty(), sync = sync) { inset ->
         if (composer) item(key = "reminder-draft") {
             val appPreferences = koinInject<AppPreferences>()
             val times by produceState(QuickPickTimes(), appPreferences) { value = appPreferences.datePickerPreferences().quickPickTimes }

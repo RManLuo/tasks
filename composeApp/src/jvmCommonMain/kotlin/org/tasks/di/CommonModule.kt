@@ -122,10 +122,8 @@ import java.util.Locale
 val commonModule = module {
     includes(coreModule)
 
-    single<BackgroundWork> {
-        val scope = get<CoroutineScope>()
-        val refreshScheduler = get<RefreshScheduler>()
-        val runner = SyncRunner(scope, get(), { get() }, subscriptionFreeClient = get<PlatformConfiguration>().subscriptionFreeClient) { pass ->
+    single {
+        SyncRunner(get<CoroutineScope>(), get(), { get() }, subscriptionFreeClient = get<PlatformConfiguration>().subscriptionFreeClient) { pass ->
             val caldavSynchronizer = get<CaldavSynchronizer>()
             val etebaseSynchronizer = get<EtebaseSynchronizer>()
             pass.accounts(TYPE_CALDAV, TYPE_TASKS).forEach { account ->
@@ -152,6 +150,11 @@ val commonModule = module {
             }
             get<OpenTasksSyncer>().sync(hasPro = pass.hasPro)
         }
+    }
+    single<BackgroundWork> {
+        val scope = get<CoroutineScope>()
+        val refreshScheduler = get<RefreshScheduler>()
+        val runner = get<SyncRunner>()
         object : BackgroundWork {
             override fun updateCalendar(task: Task) {}
             override suspend fun scheduleRefresh(timestamp: Long) =

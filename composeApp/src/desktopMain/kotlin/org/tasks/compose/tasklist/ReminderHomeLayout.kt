@@ -31,7 +31,7 @@ import androidx.compose.ui.window.DialogProperties
 import org.tasks.themes.TasksIcons
 
 // Keep the CSS line box independent of fallback font metrics, including wrapped list names.
-private fun Modifier.reminderLineHeight(height: TextUnit) = layout { measurable, constraints ->
+internal fun Modifier.reminderLineHeight(height: TextUnit) = layout { measurable, constraints ->
     val text = measurable.measure(constraints)
     val wrapped = text[LastBaseline] - text[FirstBaseline]
     val box = (height.roundToPx() + wrapped).coerceIn(constraints.minHeight, constraints.maxHeight)
@@ -63,6 +63,7 @@ internal fun ReminderHomeLayout(
     clientWidth: androidx.compose.ui.unit.Dp?,
     firstGroupHasHeading: Boolean,
     scroll: androidx.compose.foundation.lazy.LazyListState = rememberLazyListState(),
+    sync: ReminderSyncControl? = null,
     content: LazyListScope.(Modifier) -> Unit,
 ) {
     val ink = remember(dark) { ReminderInk(dark) }
@@ -85,10 +86,13 @@ internal fun ReminderHomeLayout(
                     Row(Modifier.fillMaxWidth().background(background).then(inset).padding(top = if (narrow) 20.dp else 30.dp),
                         horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         if (narrow) ReminderNavButton("展开侧栏", TasksIcons.MENU, ink) { menuOpen = true }
-                        ReminderLabel(date, ink.muted, 13)
-                        if (canAdd) ReminderLabel("＋ 新提醒事项", ink.focus, 13,
-                            Modifier.background(ink.side, RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onAdd)
-                                .padding(horizontal = 11.dp, vertical = 6.dp).reminderLineHeight(19.5.sp))
+                        ReminderLabel(date, ink.muted, 13, Modifier.weight(1f, fill = false))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            sync?.let { ReminderSyncButton(it, ink, showStatus = !narrow) }
+                            if (canAdd) ReminderLabel("＋ 新提醒事项", ink.focus, 13,
+                                Modifier.background(ink.side, RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onAdd)
+                                    .padding(horizontal = 11.dp, vertical = 6.dp).reminderLineHeight(19.5.sp))
+                        }
                     }
                 }
                 item(key = "reminder-heading") {

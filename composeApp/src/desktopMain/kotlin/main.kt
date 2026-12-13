@@ -60,6 +60,8 @@ import org.tasks.http.EncryptedCookieStore
 import at.bitfire.cert4android.DesktopUserDecisionRegistry
 import org.tasks.ssl.TrustCertificateDialog
 import org.tasks.sse.SseClient
+import org.tasks.sync.DesktopPeriodicSync
+import org.tasks.sync.SyncAdapters
 import org.tasks.sync.SyncSource
 import org.tasks.sync.microsoft.DesktopMicrosoftClientProvider
 import org.tasks.sync.microsoft.MicrosoftClientProvider
@@ -241,6 +243,11 @@ fun main() {
         val pendingSaves = koinInject<PendingTaskSaves>()
         val taskRequests = koinInject<TaskRequests>()
         val shutdownScope = rememberCoroutineScope()
+        val syncAdapters = koinInject<SyncAdapters>()
+        // Runs for the whole application, so a window hidden in the tray keeps syncing too.
+        LaunchedEffect(syncAdapters) {
+            DesktopPeriodicSync({ syncAdapters.sync(SyncSource.BACKGROUND) }, System::currentTimeMillis).run()
+        }
         var closing by remember { mutableStateOf(false) }
         val windowState = rememberWindowState(size = DpSize(DEFAULT_WIDTH, DEFAULT_HEIGHT))
         var windowReady by remember { mutableStateOf(false) }
