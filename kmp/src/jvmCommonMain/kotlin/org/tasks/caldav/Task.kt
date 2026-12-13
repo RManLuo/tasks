@@ -11,12 +11,16 @@ import net.fortuna.ical4j.data.CalendarBuilder
 import net.fortuna.ical4j.data.CalendarOutputter
 import net.fortuna.ical4j.data.CalendarParserFactory
 import net.fortuna.ical4j.data.ContentHandlerContext
+import net.fortuna.ical4j.data.DefaultPropertyFactorySupplier
 import net.fortuna.ical4j.model.Calendar
 import net.fortuna.ical4j.model.Component
 import net.fortuna.ical4j.model.ComponentList
 import net.fortuna.ical4j.model.Date
 import net.fortuna.ical4j.model.DateTime
+import net.fortuna.ical4j.model.Parameter
+import net.fortuna.ical4j.model.ParameterList
 import net.fortuna.ical4j.model.Property
+import net.fortuna.ical4j.model.PropertyFactory
 import net.fortuna.ical4j.model.PropertyList
 import net.fortuna.ical4j.model.TextList
 import net.fortuna.ical4j.model.TimeZone
@@ -70,6 +74,18 @@ import java.util.UUID
 
 private const val TAG = "CaldavTask"
 
+private val basicDateTime = Regex("[0-9]{8}T[0-9]{6}")
+
+// Some servers omit Z on UTC metadata. Preserve the wire time before ical4j applies the system zone.
+private fun <T : Property> PropertyFactory<T>.withUtcFallback(): PropertyFactory<T> =
+    object : PropertyFactory<T> by this {
+        override fun createProperty(parameters: ParameterList, value: String?): T {
+            val missingZone = value != null && basicDateTime.matches(value) &&
+                parameters.getParameter<Parameter>(Parameter.TZID) == null
+            return this@withUtcFallback.createProperty(parameters, if (missingZone) "${value}Z" else value)
+        }
+    }
+
 data class Task(
     var uid: String? = null,
     var sequence: Int? = null,
@@ -121,10 +137,10 @@ data class Task(
         if (dtStart != null && due != null) {
             if (isDate(dtStart) && isDateTime(due)) {
                 Logger.w(tag = TAG) { "DTSTART is DATE but DUE is DATE-TIME, rewriting DTSTART to DATE-TIME" }
-                this.dtStart = DtStart(DateTime(dtStart.value, due.timeZone))
+                this.dtStart = DtStart(DateTime("${dtStart.value}T000000", due.timeZone))
             } else if (isDateTime(dtStart) && isDate(due)) {
                 Logger.w(tag = TAG) { "DTSTART is DATE-TIME but DUE is DATE, rewriting DUE to DATE-TIME" }
-                this.due = Due(DateTime(due.value, dtStart.timeZone))
+                this.due = Due(DateTime("${due.value}T000000", dtStart.timeZone))
             }
 
             if (due.date < dtStart.date) {
@@ -227,7 +243,15 @@ data class Task(
 
             val calendar = CalendarBuilder(
                 CalendarParserFactory.getInstance().get(),
-                ContentHandlerContext().withSupressInvalidProperties(true),
+                ContentHandlerContext().withSupressInvalidProperties(true).withPropertyFactorySupplier {
+                    DefaultPropertyFactorySupplier().get().map { factory ->
+                        when (factory) {
+                            is LastModified.Factory -> factory.withUtcFallback()
+                            is DtStamp.Factory -> factory.withUtcFallback()
+                            else -> factory
+                        }
+                    }
+                },
                 TimeZoneRegistryFactory.getInstance().createRegistry()
             ).build(preprocessed)
 

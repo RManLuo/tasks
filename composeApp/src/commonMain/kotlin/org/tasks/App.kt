@@ -315,6 +315,7 @@ fun App(
     environments: List<TasksServerEnvironment.Environment> = emptyList(),
     currentEnvironment: String = TasksServerEnvironment.ENV_PRODUCTION,
     onSelectEnvironment: (String) -> Unit = {},
+    reminderHome: (@Composable (TaskListViewModel, () -> Unit, (TaskEditDestination) -> Unit) -> Unit)? = null,
 ) {
     val uriHandler = remember(openUrl) {
         object : androidx.compose.ui.platform.UriHandler {
@@ -540,7 +541,7 @@ fun App(
             // The window size class decides whether two panes are wanted; the space actually left
             // over beside the sidebar decides whether they fit.
             val twoPaneLayout =
-                windowWidth >= TwoPaneWindowMinWidth && paneAreaWidth >= TwoPaneMinWidth
+                reminderHome == null && windowWidth >= TwoPaneWindowMinWidth && paneAreaWidth >= TwoPaneMinWidth
             val maxListPaneWidth = (paneAreaWidth - PanelGutterWidth - TaskEditPaneMinWidth)
                 .coerceAtLeast(TaskListPaneMinWidth)
             val listPaneWidth = storedPaneWidth.coerceIn(TaskListPaneMinWidth, maxListPaneWidth)
@@ -830,7 +831,7 @@ fun App(
                 wideLayout = wideLayout,
                 showSidebar = showSidebar,
                 canExpandSidebar = canExpandSidebar,
-                visible = showChrome,
+                visible = showChrome && reminderHome == null,
                 onDrawerItemClick = onDrawerItemClick,
                 onAddClick = onAddClick,
             ) {
@@ -959,7 +960,9 @@ fun App(
                         // placeholder rather than nothing at all: an empty pane with no chrome
                         // leaves the user nothing to press if that frame ever turns out to last.
                         val viewModel = taskListViewModel
-                        if (viewModel != null && drawerViewModel != null) {
+                        if (viewModel != null && reminderHome != null) {
+                            reminderHome(viewModel, { backStack.push(SettingsDestination) }, ::openTaskFromList)
+                        } else if (viewModel != null && drawerViewModel != null) {
                             TaskListScreen(
                                 viewModel = viewModel,
                                 drawerViewModel = drawerViewModel,

@@ -20,6 +20,7 @@ import io.modelcontextprotocol.kotlin.sdk.server.mcpStreamableHttp
 import io.modelcontextprotocol.kotlin.sdk.types.Implementation
 import io.modelcontextprotocol.kotlin.sdk.types.ServerCapabilities
 import java.security.MessageDigest
+import org.tasks.ReminderBrand
 import org.tasks.api.AgentNotes
 import java.time.ZoneId
 
@@ -101,7 +102,7 @@ class McpHttpServer(
                     durationMs = 0,
                 )
                 call.respondText(
-                    """{"error":"unauthorized","detail":"Set Authorization: Bearer <token> using the command shown in Tasks.org settings."}""",
+                    """{"error":"unauthorized","detail":"Set Authorization: Bearer <token> using the command shown in ${ReminderBrand.desktopName} settings."}""",
                     ContentType.Application.Json,
                     HttpStatusCode.Unauthorized,
                 )
@@ -115,7 +116,7 @@ class McpHttpServer(
             serverInfo = Implementation(
                 name = SERVER_NAME,
                 version = SERVER_VERSION,
-                title = "Tasks.org",
+                title = ReminderBrand.desktopName,
             ),
             options = ServerOptions(
                 capabilities = ServerCapabilities(
@@ -137,7 +138,7 @@ class McpHttpServer(
     }
 
     private fun instructions(): String = buildString {
-        appendLine("Read and manage the user's tasks in Tasks.org on this computer.")
+        appendLine("Read and manage the user's tasks in ${ReminderBrand.desktopName} on this computer.")
         appendLine()
         appendLine("Access level: ${if (permissions.isWrite) "read and write" else "READ ONLY"}.")
         if (!permissions.isWrite) {

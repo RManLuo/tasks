@@ -1,6 +1,7 @@
 package org.tasks.icalendar
 
-import org.junit.Ignore
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.TimeZone
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -106,7 +107,6 @@ class VTodoFieldFidelityTest {
     }
 
     @Test
-    @Ignore("ical4j leaks the coerced TZID into later parses in the same process")
     fun rewritesADateStartWhenTheDueIsATime() {
         val t = parseVTodos(vtodo(
             "DTSTART;VALUE=DATE:20200731",
@@ -115,10 +115,10 @@ class VTodoFieldFidelityTest {
 
         assertEquals(ICalDate.DateTime(1596146400000L, tzId = "Europe/Vienna"), t.dtStart)
         assertEquals(ICalDate.DateTime(1596231960000L, tzId = "Europe/Vienna"), t.due)
+        assertNextFloatingMidnight()
     }
 
     @Test
-    @Ignore("ical4j leaks the coerced TZID into later parses in the same process")
     fun rewritesADateDueWhenTheStartIsATime() {
         val t = parseVTodos(vtodo(
             "DTSTART;TZID=Europe/Vienna:20200731T235510",
@@ -127,6 +127,7 @@ class VTodoFieldFidelityTest {
 
         assertEquals(ICalDate.DateTime(1596232510000L, tzId = "Europe/Vienna"), t.dtStart)
         assertEquals(ICalDate.DateTime(1596232800000L, tzId = "Europe/Vienna"), t.due)
+        assertNextFloatingMidnight()
     }
 
     @Test
@@ -153,6 +154,12 @@ class VTodoFieldFidelityTest {
         val t = parseVTodos(vtodo("PRIORITY:")).single()
 
         assertEquals(0, t.priority)
+    }
+
+    private fun assertNextFloatingMidnight() {
+        val next = parseVTodos(vtodo("DTSTART;VALUE=DATE:20260116", "DUE:20260116T090000Z")).single()
+        val midnight = LocalDate.of(2026, 1, 16).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        assertEquals(ICalDate.DateTime(midnight, floating = true), next.dtStart)
     }
 
     private fun regenerate(ical: String): VTodo =

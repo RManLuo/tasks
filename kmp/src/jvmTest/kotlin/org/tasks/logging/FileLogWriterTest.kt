@@ -152,6 +152,23 @@ class FileLogWriterTest {
     }
 
     @Test
+    fun releasesTheFileAfterLateShutdownWritesAndSizeRotation() {
+        val writer = FileLogWriter(folder.root.toOkioPath(), fileSizeLimit = 100)
+        writer.beginShutdown()
+        writer.log(Severity.Info, "late", "Startup", null)
+        writer.log(Severity.Info, "x".repeat(100), "Startup", null)
+        writer.log(Severity.Info, "after rotation", "Startup", null)
+
+        FileLogWriter(folder.root).beginShutdown()
+
+        val rotated = File(folder.root, "log.2.txt").readText()
+        assertTrue(rotated.contains("late"))
+        assertTrue(rotated.contains("x".repeat(100)))
+        assertTrue(File(folder.root, "log.1.txt").readText().contains("after rotation"))
+        assertEquals("", currentLog().readText())
+    }
+
+    @Test
     fun rotatesWhenTheFileFillsUp() {
         val writer = FileLogWriter(folder.root.toOkioPath(), fileSizeLimit = 100)
         writer.beginShutdown()

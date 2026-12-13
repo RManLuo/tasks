@@ -1,5 +1,8 @@
 package org.tasks.di
 
+import androidx.datastore.core.Storage
+import androidx.datastore.core.StorageConnection
+import androidx.datastore.core.WriteScope
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.core.okio.OkioStorage
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
@@ -20,13 +23,31 @@ internal fun createWindowsPreferenceStore(
     file: File,
     scope: CoroutineScope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
 ) = PreferenceDataStoreFactory.create(
-    storage = OkioStorage(WindowsPreferenceFileSystem, PreferencesSerializer) { file.toOkioPath() },
+    storage = CommitBeforePublishStorage(OkioStorage(WindowsPreferenceFileSystem, PreferencesSerializer) { file.toOkioPath() }),
     corruptionHandler = ReplaceFileCorruptionHandler {
         Logger.e { "Preferences datastore corrupted, resetting to defaults" }
         emptyPreferences()
     },
     scope = scope,
 )
+
+// DataStore publishes its cache when writeData returns. Okio commits at scope exit,
+// so finish that scope before allowing the new preference to reach subscribers.
+private class CommitBeforePublishStorage<T>(private val backing: Storage<T>) : Storage<T> {
+    override fun createConnection(): StorageConnection<T> {
+        val connection = backing.createConnection()
+        return object : StorageConnection<T> by connection {
+            override suspend fun writeScope(block: suspend WriteScope<T>.() -> Unit) {
+                val scope = object : WriteScope<T> {
+                    override suspend fun readData(): T = connection.readScope { readData() }
+                    override suspend fun writeData(value: T) = connection.writeScope { writeData(value) }
+                    override fun close() = Unit
+                }
+                scope.block()
+            }
+        }
+    }
+}
 
 private object WindowsPreferenceFileSystem : ForwardingFileSystem(FileSystem.SYSTEM) {
     override fun atomicMove(source: Path, target: Path) {

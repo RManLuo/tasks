@@ -15,7 +15,7 @@ import dev.nucleusframework.notification.windows.ToastVisual
 import dev.nucleusframework.notification.windows.WindowsNotificationCenter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.tasks.di.appName
+import org.tasks.ReminderBrand
 
 private const val TAG = "WindowsNotifications"
 
@@ -213,7 +213,7 @@ class NucleusWindowsNotifications private constructor(
                 null
             } else if (!WindowsNotificationCenter.initialize(
                     aumid = aumid,
-                    appName = appName,
+                    appName = ReminderBrand.name,
                     shortcutPolicy = ShortcutPolicy.IGNORE,
                 )
             ) {

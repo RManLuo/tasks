@@ -51,7 +51,8 @@ class FileLogWriter(
 
     fun beginShutdown() {
         shuttingDown = true
-        runBlocking { withTimeoutOrNull(DRAIN_TIMEOUT_MS) { flush() } }
+        val close = scope.launch { closeSink() }
+        runBlocking { withTimeoutOrNull(DRAIN_TIMEOUT_MS) { close.join() } }
     }
 
     fun logFiles(): List<Path> = files.filter { fileSystem.exists(it) }
@@ -68,11 +69,19 @@ class FileLogWriter(
                 sink = rotate()
             }
         } catch (_: IOException) {
-            try {
-                sink?.close()
-            } catch (_: IOException) {
-            }
-            sink = null
+            closeSink()
+        } finally {
+            // Shutdown hooks can still log. Do not leave their append or rotation sink open.
+            if (shuttingDown) closeSink()
+        }
+    }
+
+    private fun closeSink() {
+        val out = sink
+        sink = null
+        try {
+            out?.close()
+        } catch (_: IOException) {
         }
     }
 

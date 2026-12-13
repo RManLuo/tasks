@@ -1,4 +1,5 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import org.jetbrains.compose.desktop.application.tasks.AbstractJLinkTask
 import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -102,6 +103,7 @@ kotlin {
             implementation(libs.kermit.crashlytics)
         }
         desktopMain.dependencies {
+            implementation("net.java.dev.jna:jna-platform:5.13.0")
             implementation(compose.desktop.currentOs)
             implementation(libs.kotlinx.coroutines.swing)
             implementation(libs.mcp.kotlin.sdk)
@@ -180,6 +182,12 @@ compose.desktop {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "tasks-org"
             packageVersion = version.toString()
+            if (System.getProperty("os.name").startsWith("Windows")) {
+                description = "MicroReminder"
+            }
+            windows {
+                iconFile.set(project.file("branding/MicroReminder.ico"))
+            }
 
             modules(
                 "java.compiler",
@@ -195,6 +203,24 @@ compose.desktop {
                 "jdk.unsupported",
                 "jdk.zipfs",
             )
+        }
+    }
+}
+
+// The Windows AWT tray menu uses the core font sequence rather than Java2D fallback fonts.
+// Preserve the JDK's locale-specific sequences and add Chinese to its default sequence.
+if (System.getProperty("os.name").startsWith("Windows")) {
+    tasks.withType<AbstractJLinkTask>().configureEach {
+        doLast {
+            val runtime = destinationDir.get().asFile
+            val defaults = runtime.resolve("lib/fontconfig.properties.src").readText()
+            val sequence = Regex("""(?m)^sequence\.allfonts=([^\r\n]+)""")
+            check(sequence.containsMatchIn(defaults) && "allfonts.chinese-ms936=" in defaults)
+            val config = runtime.resolve("conf/fonts/fontconfig.properties")
+            config.parentFile.mkdirs()
+            config.writeText(sequence.replace(defaults) { match ->
+                "sequence.allfonts=" + (match.groupValues[1].split(',') + "chinese-ms936").distinct().joinToString(",")
+            })
         }
     }
 }

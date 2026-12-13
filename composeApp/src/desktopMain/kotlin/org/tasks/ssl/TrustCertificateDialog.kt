@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import at.bitfire.cert4android.DesktopUserDecisionRegistry
 import at.bitfire.cert4android.TrustCertificateContent
+import org.tasks.ReminderBrand
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -26,7 +27,7 @@ fun TrustCertificateDialog(userDecisionRegistry: DesktopUserDecisionRegistry) {
         ) {
             TrustCertificateContent(
                 modifier = Modifier.padding(24.dp),
-                appName = "Tasks.org",
+                appName = ReminderBrand.desktopName,
                 issuedFor = currentPrompt.issuedFor,
                 issuedBy = currentPrompt.issuedBy,
                 validFrom = currentPrompt.validFrom,

@@ -1,3 +1,4 @@
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,6 +41,12 @@ import org.tasks.logging.installKermitJulHandler
 import org.tasks.mcp.DesktopMcpServerController
 import org.tasks.notifications.DesktopNotifier
 import org.tasks.notifications.NotificationScheduler
+import org.tasks.hiddenInTray
+import org.tasks.ReminderBrand
+import org.tasks.ReminderWindowsTray
+import org.tasks.compose.tasklist.closeToTrayKey
+import org.tasks.di.Platform
+import org.tasks.di.platform
 import org.tasks.requestForeground
 import org.tasks.setQuitting
 import org.tasks.PlatformConfiguration
@@ -138,6 +145,13 @@ private const val SHUTDOWN_SAVE_TIMEOUT_MS = 10_000L
 
 @OptIn(FlowPreview::class)
 fun main() {
+    // The default Windows renderer can add dark halos to single-pixel strokes.
+    // Prefer OpenGL unless a deployment has explicitly selected a renderer.
+    if (System.getProperty("os.name").startsWith("Windows", ignoreCase = true) &&
+        System.getenv("SKIKO_RENDER_API") == null && System.getProperty("skiko.renderApi") == null
+    ) {
+        System.setProperty("skiko.renderApi", "OPENGL")
+    }
     if (!acquireLock()) {
         signalExistingInstance()
         return
@@ -261,54 +275,66 @@ fun main() {
                     }
                 }
         }
-        Window(
-            // This fires while the composition is still alive, so no editor has been cleared or
-            // stopped and nothing is enqueued yet: ask any open editor to commit first, then give
-            // that save a moment to land before tearing the JVM down.
-            onCloseRequest = {
-                if (!closing) {
-                    closing = true
-                    setQuitting(true)
-                    taskRequests.acceptOpenRequests(false)
-                    // The monotonic count, not the one the snackbar acknowledges: that one goes
-                    // down too, and App's snackbar loop is still running while this waits below - so
-                    // an acknowledgement landing in between made a real shutdown failure compare
-                    // equal to the snapshot, and the quit went ahead with the edit lost.
-                    val failuresBefore = pendingSaves.totalSaveFailures.value
-                    pendingSaves.flushPending()
-                    shutdownScope.launch {
-                        if (withTimeoutOrNull(SHUTDOWN_SAVE_TIMEOUT_MS) { pendingSaves.awaitIdle() } == null) {
-                            Logger.w { "Timed out waiting for pending saves, exiting anyway" }
-                        }
-                        // A failed save has nowhere to be reported once the process is gone: the
-                        // window is already hidden and the count it publishes only ever reaches a
-                        // snackbar. So the quit is abandoned instead, and the window comes back with
-                        // the edit still in it and the error on screen.
-                        if (pendingSaves.totalSaveFailures.value > failuresBefore) {
-                            Logger.w { "Save failed while closing, staying open to report it" }
-                            // The composition is still running behind the hidden window, so the
-                            // snackbar it owns can have shown and acknowledged this failure to an
-                            // empty screen while we waited. Re-report it if nothing is owed any
-                            // more, or the window comes back with no explanation on it.
-                            if (pendingSaves.saveFailures.value == 0) {
-                                pendingSaves.reportSaveFailure()
-                            }
-                            closing = false
-                            setQuitting(false)
-                            taskRequests.acceptOpenRequests(true)
-                            return@launch
-                        }
-                        exitApplication()
+        // This fires while the composition is still alive, so no editor has been cleared or
+        // stopped and nothing is enqueued yet: ask any open editor to commit first, then give
+        // that save a moment to land before tearing the JVM down.
+        val quit: () -> Unit = {
+            if (!closing) {
+                closing = true
+                setQuitting(true)
+                taskRequests.acceptOpenRequests(false)
+                // The monotonic count, not the one the snackbar acknowledges: that one goes
+                // down too, and App's snackbar loop is still running while this waits below - so
+                // an acknowledgement landing in between made a real shutdown failure compare
+                // equal to the snapshot, and the quit went ahead with the edit lost.
+                val failuresBefore = pendingSaves.totalSaveFailures.value
+                pendingSaves.flushPending()
+                shutdownScope.launch {
+                    if (withTimeoutOrNull(SHUTDOWN_SAVE_TIMEOUT_MS) { pendingSaves.awaitIdle() } == null) {
+                        Logger.w { "Timed out waiting for pending saves, exiting anyway" }
                     }
+                    // A failed save has nowhere to be reported once the process is gone: the
+                    // window is already hidden and the count it publishes only ever reaches a
+                    // snackbar. So the quit is abandoned instead, and the window comes back with
+                    // the edit still in it and the error on screen.
+                    if (pendingSaves.totalSaveFailures.value > failuresBefore) {
+                        Logger.w { "Save failed while closing, staying open to report it" }
+                        // The composition is still running behind the hidden window, so the
+                        // snackbar it owns can have shown and acknowledged this failure to an
+                        // empty screen while we waited. Re-report it if nothing is owed any
+                        // more, or the window comes back with no explanation on it.
+                        if (pendingSaves.saveFailures.value == 0) {
+                            pendingSaves.reportSaveFailure()
+                        }
+                        hiddenInTray = false
+                        closing = false
+                        setQuitting(false)
+                        taskRequests.acceptOpenRequests(true)
+                        return@launch
+                    }
+                    exitApplication()
                 }
-            },
-            title = "Tasks.org",
+            }
+        }
+        val trayInstalled = if (platform() == Platform.WINDOWS) {
+            val enabled by remember(preferences) { preferences.flow(closeToTrayKey, false) }.collectAsState(false)
+            ReminderWindowsTray(enabled, onQuit = quit)
+        } else false
+        Window(
+            onCloseRequest = { if (trayInstalled && !closing) hiddenInTray = true else quit() },
+            title = ReminderBrand.desktopName,
             state = windowState,
             // Hidden the moment the user asks to quit. The flush above has already read what the
             // open editor was holding and there is no second one, so anything typed after it would
             // be lost silently - and a save slow enough to notice would read as a hung window.
-            visible = windowReady && !closing,
+            visible = windowReady && !closing && !(trayInstalled && hiddenInTray),
         ) {
+            if (platform() == Platform.WINDOWS) {
+                DisposableEffect(window) {
+                    window.iconImage = ReminderBrand.icon
+                    onDispose { }
+                }
+            }
             window.minimumSize = Dimension(MIN_WIDTH.value.toInt(), MIN_HEIGHT.value.toInt())
             val reporting = koinInject<Reporting>()
             val sseClient = koinInject<SseClient>()
@@ -397,6 +423,13 @@ fun main() {
             var currentEnv by remember { mutableStateOf(serverEnv.currentEnvironment) }
             StableWindowSize {
                 App(
+                    reminderHome = if (org.tasks.di.useReminderHome(org.tasks.di.platform(), System.getenv("MICROREMINDER_PREVIEW"))) {
+                        { model, advanced, edit ->
+                            org.tasks.ProvideReminderWindowsClipboard {
+                                org.tasks.compose.tasklist.ReminderWorkspace(model, advanced, edit, window)
+                            }
+                        }
+                    } else null,
                     openUrl = { url ->
                         openInBrowser(url)
                     },

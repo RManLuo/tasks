@@ -50,7 +50,12 @@ class WindowsPreferenceStoreTest {
                     store.edit { it[key] = it[key]!! + 1 }
                 } else {
                     assertThrows(IOException::class.java) { runBlocking { store.edit { it[key] = 99 } } }
+                    assertEquals(10, store.data.first()[key])
                 }
+            }
+            if (!release) {
+                // Retrying a transform must start from the persisted value, not 99.
+                store.edit { it[key] = it[key]!! + 2 }
             }
         } finally {
             executor.shutdownNow()
@@ -59,7 +64,7 @@ class WindowsPreferenceStoreTest {
         val readScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
         try {
             val reopened = PreferenceDataStoreFactory.create(scope = readScope) { file }
-            assertEquals(if (release) 11 else 10, reopened.data.first()[key])
+            assertEquals(if (release) 11 else 12, reopened.data.first()[key])
         } finally {
             readScope.coroutineContext[Job]!!.cancelAndJoin()
         }
